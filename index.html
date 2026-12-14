@@ -243,6 +243,32 @@ const C = {
 };
 
 /* ---------------------------------------------------------------
+   IDENTITE DE L'ASSOCIATION — source unique.
+   Le RNA a ete attribue par la sous-prefecture de Saint-Die-des-Vosges
+   le 1er septembre 2026. Le SIRET reste a demander : le laisser vide tant
+   qu'il n'est pas obtenu, les documents s'adaptent d'eux-memes.
+--------------------------------------------------------------- */
+const ASSO = {
+  nom: "Vosges Entraide Habitat",
+  statut: "association loi 1901",
+  adresse: "32, rue Denfert-Rochereau, 88110 Raon-l'Étape",
+  rna: "W883006418",
+  siren: "133 489 013",
+  siret: "133 489 013 00010",
+  ape: "88.99B",
+  president: "Monsieur Berger John",
+};
+
+/* Ligne d'identification a faire figurer sur tout document sortant.
+   N'affiche que ce qui existe : pas de « SIRET : — » disgracieux. */
+function identiteAsso() {
+  const bouts = [`N° RNA : ${ASSO.rna}`];
+  if (ASSO.siret) bouts.push(`N° SIRET : ${ASSO.siret}`);
+  if (ASSO.ape) bouts.push(`Code APE : ${ASSO.ape}`);
+  return bouts.join("   ·   ");
+}
+
+/* ---------------------------------------------------------------
    TARIFS — issus de la fiche de calcul Excel
 --------------------------------------------------------------- */
 const PRICES = {
@@ -983,8 +1009,9 @@ Facture n° : ${passage.numero || `VEH-${passage.date.replace(/-/g, "")}-${Strin
 Code client : ${client.codeClient || "—"}
 
 Prestataire
-Nom : Vosges Entraide Habitat
-Adresse : 32, rue Denfert-Rochereau, 88110 Raon-l'Étape
+Nom : ${ASSO.nom}, ${ASSO.statut}
+Adresse : ${ASSO.adresse}
+${identiteAsso()}
 
 Client
 Nom / Dénomination sociale : ${client.nom || "—"}
@@ -1016,8 +1043,9 @@ Article 200 (particuliers) et 238 bis (entreprises) du Code général des impôt
 Reçu n° : ${don.numero || "—"}
 
 Bénéficiaire du don
-Nom de l'organisme : Vosges Entraide Habitat
-Adresse du siège : 32, rue Denfert-Rochereau, 88110 Raon-l'Étape
+Nom de l'organisme : ${ASSO.nom}
+Adresse du siège : ${ASSO.adresse}
+${identiteAsso()}
 Objet de l'organisme : Collecte et redistribution de matériaux, petits travaux, conciergerie sociale et insertion professionnelle
 
 Donateur
@@ -1053,7 +1081,8 @@ function factureTravauxText(t) {
   const numero = t.numero || `VEH-TRX-${(t.date || todayISO()).replace(/-/g, "")}-${String(t.id).slice(0, 4).toUpperCase()}`;
 
   return `${titre} — TRAVAUX (${t.type || "Petit bricolage"})
-Vosges Entraide Habitat — 32, rue Denfert-Rochereau, 88110 Raon-l'Étape
+${ASSO.nom} — ${ASSO.adresse}
+${identiteAsso()}
 
 ${titre} n° : ${numero}
 Date : ${new Date((t.date || todayISO()) + "T00:00").toLocaleDateString("fr-FR")}
@@ -1107,7 +1136,7 @@ Fourniture de consommables et location de linge de maison
 
 Entre les soussignés
 
-L'association Vosges Entraide Habitat, association loi 1901, dont le siège social est situé au 32, rue Denfert-Rochereau, 88110 Raon-l'Étape, représentée par son Président, Monsieur Berger John, ci-après dénommée « le Prestataire »,
+L'association ${ASSO.nom}, ${ASSO.statut} déclarée sous le n° ${ASSO.rna}, dont le siège social est situé au ${ASSO.adresse}, représentée par son Président, ${ASSO.president}, ci-après dénommée « le Prestataire »,
 
 ET
 
@@ -1704,7 +1733,7 @@ function DonsView({ dons, setDons, nextNumero }) {
    VUE : BRICOLAGE SOLIDAIRE — pilier cœur de mission, distinct des
    clients conciergerie payants
 --------------------------------------------------------------- */
-const emptyBeneficiaire = () => ({ id: uid(), nom: "", adresse: "", telephone: "", situation: "" });
+const emptyBeneficiaire = () => ({ id: uid(), nom: "", adresse: "", telephone: "", situation: "", nbPersonnes: "1" });
 const emptyIntervention = () => ({
   id: uid(), beneficiaireId: "", date: todayISO(), type: "Plomberie", urgence: "Normale",
   description: "", gratuit: true, montant: "", materiaux: "", statut: "À faire", collaborateurId: "",
@@ -1800,6 +1829,8 @@ function SolidaireView({ beneficiaires, setBeneficiaires, interventions, setInte
             <Field label="Nom du foyer"><TextInput value={editingBenef.nom} onChange={(e) => setEditingBenef({ ...editingBenef, nom: e.target.value })} /></Field>
             <Field label="Adresse"><TextInput value={editingBenef.adresse} onChange={(e) => setEditingBenef({ ...editingBenef, adresse: e.target.value })} /></Field>
             <Field label="Téléphone"><TextInput value={editingBenef.telephone} onChange={(e) => setEditingBenef({ ...editingBenef, telephone: e.target.value })} /></Field>
+            <Field label="Nombre de personnes dans le foyer"><TextInput type="number" min="1" value={editingBenef.nbPersonnes ?? "1"} onChange={(e) => setEditingBenef({ ...editingBenef, nbPersonnes: e.target.value })} /></Field>
+            <div style={{ fontSize: 11.5, color: C.textMuted, marginTop: -6 }}>Compter tout le foyer, enfants compris : c'est le nombre de personnes aidées que demandent les financeurs, pas le nombre de dossiers.</div>
             <Field label="Situation / contexte (pour mémoire interne)"><TextInput value={editingBenef.situation} onChange={(e) => setEditingBenef({ ...editingBenef, situation: e.target.value })} /></Field>
             <div style={{ display: "flex", gap: 8 }}>
               <Btn onClick={saveBenef}><Check size={14} /> Enregistrer</Btn>
@@ -3016,6 +3047,9 @@ function SauvegardeView({ data, setters }) {
 
 function ImpactView({ clients, beneficiaires, interventions, materiaux, dons, adherents, passages, parcours, travaux, depenses }) {
   const menagesAides = beneficiaires.length;
+  // Les financeurs comptent les personnes, pas les foyers. Un menage sans
+  // nombre saisi compte pour une personne : mieux vaut sous-estimer.
+  const personnesAidees = beneficiaires.reduce((s, b) => s + (Number(b.nbPersonnes) || 1), 0);
   const interventionsFaites = interventions.filter((i) => i.statut === "Fait").length;
   const interventionsGratuites = interventions.filter((i) => i.gratuit).length;
   const totalSolidairePayant = interventions.filter((i) => !i.gratuit).reduce((s, i) => s + (Number(i.montant) || 0), 0);
@@ -3047,6 +3081,7 @@ function ImpactView({ clients, beneficiaires, interventions, materiaux, dons, ad
       </div>
       <div className="veh-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14 }}>
         {stat("Ménages aidés", menagesAides, Wrench)}
+        {stat("Personnes aidées", personnesAidees, Users)}
         {stat("Interventions solidaires réalisées", interventionsFaites, CheckCircle2)}
         {stat("Dont gratuites", interventionsGratuites, Heart)}
         {stat("Solidaire à prix réduit", eur(totalSolidairePayant), Wrench)}
