@@ -3695,11 +3695,40 @@ function App() {
   const [storageError, setStorageError] = useState(false);
   const [savedToast, setSavedToast] = useState(null); // "ok" | "fail" | null
 
+  /* LE MUR DU MILLION D'OCTETS -- 28/12/2026.
+     La base refuse tout document depassant 1 048 576 octets. Chaque categorie
+     est ecrite ici dans UN SEUL document : les passages s'y accumulent sans
+     fin. Le jour ou la limite serait atteinte, les enregistrements
+     echoueraient d'un coup, sans que personne ait rien vu venir.
+     Ce garde ne repousse pas le mur -- il l'annonce. A 70 % il previent une
+     fois par session, a 90 % il insiste. Il restera alors a decouper les
+     passages par annee, en connaissance de cause et sans urgence. */
+  const LIMITE_FIRESTORE = 1048576;
+  const dejaPrevenu = React.useRef({});
+  function surveillerLaTaille(key, texte) {
+    const part = texte.length / LIMITE_FIRESTORE;
+    if (part < 0.7) { dejaPrevenu.current[key] = 0; return; }
+    const palier = part >= 0.9 ? 90 : 70;
+    if (dejaPrevenu.current[key] === palier) return;
+    dejaPrevenu.current[key] = palier;
+    const ko = Math.round(texte.length / 1024);
+    window.alert(
+      "Attention : « " + key + " » occupe " + ko + " Ko, soit " +
+      Math.round(part * 100) + " % de la taille maximale autorisee pour un " +
+      "document.\n\nRien n'est casse aujourd'hui. Mais au-dela de 100 %, " +
+      "plus aucun enregistrement ne passera dans cette categorie.\n\n" +
+      "Prevenez la personne qui s'occupe de l'application : il faut decouper " +
+      "ces donnees par annee avant d'y arriver."
+    );
+  }
+
   function persist(key, value) {
     try {
       const db = window.__vehDb;
       if (!db) { setSavedToast("fail"); setStorageError(true); return; }
-      db.collection("veh_data").doc(key).set({ value: JSON.stringify(value) })
+      const texte = JSON.stringify(value);
+      surveillerLaTaille(key, texte);
+      db.collection("veh_data").doc(key).set({ value: texte })
         .then(() => {
           setSavedToast("ok");
           setStorageError(false);
