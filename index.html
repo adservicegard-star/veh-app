@@ -3666,6 +3666,12 @@ function App() {
   const [travaux, setTravauxRaw] = useState([]);
   const [parcours, setParcoursRaw] = useState([]);
   const [journal, setJournalRaw] = useState([]);
+  /* LA CORBEILLE -- 28/12/2026. Douze endroits de ce code effacaient
+     sans retour possible : un clic malheureux retirait un client et son
+     histoire pour tout le monde, et le seul recours etait une sauvegarde
+     que personne n'etait oblige de faire. Rien ne disparait plus : ce qui
+     est retire tombe ici, avec sa date, sa section et qui l'a retire. */
+  const [corbeille, setCorbeilleRaw] = useState([]);
   const [compteurs, setCompteursRaw] = useState({});
   // Les numéros doivent pouvoir être réservés plusieurs fois dans le même
   // gestionnaire (CLI + DEV à la création d'un client). L'état React n'est pas
@@ -3800,6 +3806,24 @@ function App() {
     const next = [entry, ...journal].slice(0, 150);
     setJournalRaw(next);
     persist("veh-journal", next);
+    /* CE QUI DISPARAIT TOMBE DANS LA CORBEILLE.
+       logAction est appelee par TOUS les enregistreurs : la ramasser ici les
+       couvre tous les quinze d'un coup, et couvrira aussi ceux qu'on ecrira
+       plus tard. On garde les cinq cents derniers elements retires. */
+    if ((newArr || []).length < (oldArr || []).length) {
+      const restants = new Set((newArr || []).map((x) => x && x.id));
+      const partis = (oldArr || []).filter((x) => x && !restants.has(x.id));
+      if (partis.length) {
+        const dedans = [
+          ...partis.map((x) => ({
+            id: uid(), quand: Date.now(), section, par: actorLabel(), element: x,
+          })),
+          ...corbeille,
+        ].slice(0, 500);
+        setCorbeilleRaw(dedans);
+        persist("veh-corbeille", dedans);
+      }
+    }
   }
 
   /* Étape 1 — initialisation Firebase et identification de la personne.
@@ -3876,12 +3900,13 @@ function App() {
         "veh-compteurs": applyCompteurs,
         "veh-prestataires": setPrestatairesRaw,
         "veh-depenses": setDepensesRaw,
+        "veh-corbeille": setCorbeilleRaw,
       };
       const defaults = {
         "veh-clients": [], "veh-collaborateurs": [], "veh-appointments": [],
         "veh-passages": [], "veh-dons": [], "veh-beneficiaires": [],
         "veh-interventions": [], "veh-materiaux": [], "veh-adherents": [], "veh-travaux": [], "veh-parcours": [], "veh-journal": [],
-        "veh-compteurs": {}, "veh-prestataires": [], "veh-depenses": [],
+        "veh-compteurs": {}, "veh-prestataires": [], "veh-depenses": [], "veh-corbeille": [],
       };
 
       let pending = Object.keys(keys).length + 1;
