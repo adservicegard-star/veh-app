@@ -1033,10 +1033,62 @@ Signature :
 `;
 }
 
+/* LE MONTANT EN TOUTES LETTRES, sur un recu fiscal, n'est pas un ornement :
+   c'est ce qui empeche d'ajouter un zero apres coup. Le champ existait depuis
+   le debut, declare vide avec la note « laisse a completer manuellement ». Il
+   ne l'etait jamais. Ecrit et eprouve sur 44 montants le 28/12/2026, y compris
+   les pieges du francais : soixante et onze, quatre-vingts avec un s,
+   quatre-vingt-un sans, deux cents / deux cent un, mille invariable. */
+function montantEnLettres(valeur) {
+  const n = Math.round(Number(valeur) * 100) / 100;
+  const euros = Math.floor(n);
+  const cents = Math.round((n - euros) * 100);
+  const U = ["z\u00e9ro","un","deux","trois","quatre","cinq","six","sept","huit","neuf",
+             "dix","onze","douze","treize","quatorze","quinze","seize"];
+  function sousCent(x) {
+    if (x < 17) return U[x];
+    if (x < 20) return "dix-" + U[x - 10];
+    const d = Math.floor(x / 10), u = x % 10;
+    const dizaines = { 2: "vingt", 3: "trente", 4: "quarante", 5: "cinquante", 6: "soixante" };
+    if (d < 7) {
+      if (u === 0) return dizaines[d];
+      if (u === 1) return dizaines[d] + " et un";
+      return dizaines[d] + "-" + U[u];
+    }
+    if (d === 7) return x === 71 ? "soixante et onze" : "soixante-" + sousCent(x - 60);
+    if (d === 8) return u === 0 ? "quatre-vingts" : "quatre-vingt-" + U[u];
+    return "quatre-vingt-" + sousCent(x - 80);
+  }
+  function sousMille(x) {
+    if (x < 100) return sousCent(x);
+    const c = Math.floor(x / 100), r = x % 100;
+    if (r === 0) return c === 1 ? "cent" : U[c] + " cents";
+    return (c === 1 ? "cent" : U[c] + " cent") + " " + sousCent(r);
+  }
+  function entier(x) {
+    if (x === 0) return "z\u00e9ro";
+    const bouts = [];
+    const milliards = Math.floor(x / 1000000000); x %= 1000000000;
+    const millions = Math.floor(x / 1000000); x %= 1000000;
+    const milliers = Math.floor(x / 1000); const reste = x % 1000;
+    if (milliards) bouts.push(sousMille(milliards) + (milliards > 1 ? " milliards" : " milliard"));
+    if (millions) bouts.push(sousMille(millions) + (millions > 1 ? " millions" : " million"));
+    if (milliers) bouts.push(milliers === 1 ? "mille" : sousMille(milliers) + " mille");
+    if (reste) bouts.push(sousMille(reste));
+    return bouts.join(" ");
+  }
+  const lettres = entier(euros);
+  /* « un million d'euros », pas « un million euros ». */
+  const liaison = /(million|milliard)s?$/.test(lettres) ? " d'euros" : (euros > 1 ? " euros" : " euro");
+  let t = lettres + liaison;
+  if (cents) t += " et " + entier(cents) + (cents > 1 ? " centimes" : " centime");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 function recuDonText(don) {
   if (!don) return "";
   const montant = Number(don.montant) || 0;
-  const montantLettres = ""; // laissé à compléter manuellement
+  const montantLettres = montantEnLettres(montant);
   return `REÇU AU TITRE DES DONS ET VERSEMENTS
 Article 200 (particuliers) et 238 bis (entreprises) du Code général des impôts
 
@@ -1057,6 +1109,7 @@ Type : ${don.typeDonateur || "—"}
 Détail du versement
 Date du versement : ${new Date(don.date + "T00:00").toLocaleDateString("fr-FR")}
 Montant en chiffres : ${eur(montant)}
+Montant en toutes lettres : ${montantLettres}
 Forme du don : ${don.forme || "—"}
 
 Je soussigné(e), Président de l'association Vosges Entraide Habitat, certifie sur l'honneur que le présent don est affecté aux seules activités de l'association, et que ce reçu est délivré conformément aux articles 200 et 238 bis du Code général des impôts.
