@@ -3652,24 +3652,65 @@ function App() {
   /* L'espace client ne lit pas veh_data : il lit une fiche par client, écrite
      ici. C'est cette séparation qui rend impossible, côté serveur, la
      consultation d'un client par un autre. */
-  function syncClientViews(listeClients, listePassages) {
+  function ficheClient(c, listePassages) {
+    return {
+      nom: c.nom, adresse: c.adresse, formule: c.formule,
+      passages: (listePassages || [])
+        .filter((p) => p.clientId === c.id)
+        .map((p) => ({ id: p.id, date: p.date, total: p.total, numero: p.numero, paye: !!p.paye })),
+    };
+  }
+
+  /* N'ECRIRE QUE CE QUI A CHANGE -- 28/12/2026.
+     Avant, enregistrer UN passage reecrivait la fiche de TOUS les clients :
+     avec 40 clients, cela faisait 41 ecritures pour une seule saisie. Le
+     troisieme argument limite l'ecriture aux clients concernes ; sans lui,
+     tout est reecrit comme avant. */
+  function syncClientViews(listeClients, listePassages, seulement) {
     const db = window.__vehDb;
     if (!db) return;
     (listeClients || []).forEach((c) => {
-      const fiche = {
-        nom: c.nom, adresse: c.adresse, formule: c.formule,
-        passages: (listePassages || [])
-          .filter((p) => p.clientId === c.id)
-          .map((p) => ({ id: p.id, date: p.date, total: p.total, numero: p.numero, paye: !!p.paye })),
-      };
-      db.collection("veh_client_view").doc(c.id).set({ value: JSON.stringify(fiche) }).catch(() => {});
+      if (seulement && !seulement.has(c.id)) return;
+      db.collection("veh_client_view").doc(c.id)
+        .set({ value: JSON.stringify(ficheClient(c, listePassages)) })
+        .catch(() => {});
     });
   }
 
-  function setClients(v) { logAction("Clients", clients, v); setClientsRaw(v); persist("veh-clients", v); syncClientViews(v, passages); }
+  /* QUELS CLIENTS SONT CONCERNES PAR UN CHANGEMENT DE PASSAGES. */
+  function clientsTouchesParLesPassages(avant, apres) {
+    const empreinte = (p) => [p.clientId, p.date, p.total, p.numero, !!p.paye].join("|");
+    const connus = {};
+    (avant || []).forEach((p) => { connus[p.id] = empreinte(p); });
+    const touches = new Set();
+    (apres || []).forEach((p) => {
+      if (connus[p.id] !== empreinte(p)) touches.add(p.clientId);
+      delete connus[p.id];
+    });
+    (avant || []).forEach((p) => {
+      if (connus[p.id] !== undefined) touches.add(p.clientId);
+    });
+    return touches;
+  }
+
+  /* UN CLIENT SUPPRIME DOIT DISPARAITRE DE PARTOUT -- 28/12/2026.
+     Sa fiche restait dans veh_client_view : son compte continuait a la lire
+     apres sa suppression. Le RGPD ne l'admet pas, et ce n'est pas propre. */
+  function oublierClientsPartis(avant, apres) {
+    const db = window.__vehDb;
+    if (!db) return;
+    const restants = new Set((apres || []).map((c) => c.id));
+    (avant || []).forEach((c) => {
+      if (!restants.has(c.id)) {
+        db.collection("veh_client_view").doc(c.id).delete().catch(() => {});
+      }
+    });
+  }
+
+  function setClients(v) { logAction("Clients", clients, v); oublierClientsPartis(clients, v); setClientsRaw(v); persist("veh-clients", v); syncClientViews(v, passages); }
   function setCollaborateurs(v) { logAction("Équipe", collaborateurs, v); setCollaborateursRaw(v); persist("veh-collaborateurs", v); }
   function setAppointments(v) { logAction("Calendrier", appointments, v); setAppointmentsRaw(v); persist("veh-appointments", v); }
-  function setPassages(v) { logAction("Passages", passages, v); setPassagesRaw(v); persist("veh-passages", v); syncClientViews(clients, v); }
+  function setPassages(v) { logAction("Passages", passages, v); const touches = clientsTouchesParLesPassages(passages, v); setPassagesRaw(v); persist("veh-passages", v); syncClientViews(clients, v, touches); }
   function setDons(v) { logAction("Dons", dons, v); setDonsRaw(v); persist("veh-dons", v); }
   function setBeneficiaires(v) { logAction("Ménages solidaires", beneficiaires, v); setBeneficiairesRaw(v); persist("veh-beneficiaires", v); }
   function setInterventions(v) { logAction("Interventions solidaires", interventions, v); setInterventionsRaw(v); persist("veh-interventions", v); }
